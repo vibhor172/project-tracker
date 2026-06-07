@@ -12,7 +12,10 @@ RUN npm run build
 FROM python:3.11-slim AS runtime
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    STATIC_DIR=/app/static
+    STATIC_DIR=/app/static \
+    # Default to a writable path; many platforms mount root read-only (only /tmp writable).
+    # Ephemeral — override DATABASE_URL with a Postgres URL for persistence.
+    DATABASE_URL=sqlite+aiosqlite:////tmp/dashboard.db
 WORKDIR /app/backend
 
 COPY backend/ ./
