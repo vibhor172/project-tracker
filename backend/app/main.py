@@ -1,11 +1,14 @@
 """App factory: mounts routers, registers exception handlers, sets up CORS."""
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.custom_exceptions.base_exception import AppException
 from app.dependencies.config import get_settings
@@ -61,7 +64,32 @@ def create_app() -> FastAPI:
     for r in (auth_router, users_router, projects_router, dashboard_router):
         app.include_router(r, prefix=API_PREFIX)
 
+    _mount_frontend(app)
     return app
+
+
+def _mount_frontend(app: FastAPI) -> None:
+    """Serve the built React SPA when STATIC_DIR is set (production container).
+
+    No-op in local dev (STATIC_DIR unset), where Vite serves the frontend.
+    """
+    static_dir = os.getenv("STATIC_DIR")
+    if not static_dir:
+        return
+    root = Path(static_dir)
+    if not (root / "index.html").is_file():
+        return
+
+    assets = root / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def spa(full_path: str) -> FileResponse:
+        candidate = root / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(root / "index.html")
 
 
 app = create_app()
